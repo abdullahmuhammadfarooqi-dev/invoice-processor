@@ -1,0 +1,8 @@
+Vendor: OpenAI
+Due Date: 2026-07-13
+
+Line Items:
+API Usage GPT-4: $105.40
+API Usage GPT-3.5: $12.10
+
+Total: $117.50

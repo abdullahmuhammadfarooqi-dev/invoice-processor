@@ -1,0 +1,7 @@
+Vendor: Google Workspace
+Due Date: 2026-07-12
+
+Line Items:
+Business Starter (12 seats): $72.00
+
+Total: $72.00

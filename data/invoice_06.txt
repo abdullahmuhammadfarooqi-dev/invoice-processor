@@ -1,0 +1,8 @@
+Vendor: Vercel
+Due Date: 2026-07-06
+
+Line Items:
+Pro Plan Base: $20.00
+Extra Bandwidth: $12.50
+
+Total: $32.50

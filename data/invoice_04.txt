@@ -1,0 +1,7 @@
+Vendor: Slack Technologies
+Due Date: 2026-07-04
+
+Line Items:
+Pro Users (5 seats): $85.00
+
+Total: $85.00

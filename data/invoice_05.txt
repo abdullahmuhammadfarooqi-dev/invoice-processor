@@ -1,0 +1,8 @@
+Vendor: Zoom Video Communications
+Due Date: 2026-07-05
+
+Line Items:
+Pro License: $14.99
+Webinar Add-on: $40.00
+
+Total: $54.99

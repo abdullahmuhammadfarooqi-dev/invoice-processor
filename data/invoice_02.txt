@@ -1,0 +1,9 @@
+Vendor: Amazon Web Services (AWS)
+Due Date: 2026-07-02
+
+Line Items:
+EC2 Instances: $150.50
+S3 Storage: $45.25
+RDS Database: $80.00
+
+Total: $275.75
