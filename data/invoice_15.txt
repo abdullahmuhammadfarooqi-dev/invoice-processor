@@ -1,0 +1,8 @@
+Vendor: Mailchimp
+Due Date: 2026-07-15
+
+Line Items:
+Standard Plan: $20.00
+Transactional Emails: $15.00
+
+Total: $30.00
