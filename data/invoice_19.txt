@@ -1,0 +1,8 @@
+Vendor: DigitalOcean
+Due Date: 2026-07-19
+
+Line Items:
+Basic Droplet: $12.00
+Block Storage: $5.00
+
+Total: $17.00

@@ -1,0 +1,8 @@
+Vendor: Slack
+Due Date: 2026-07-18
+
+Line Items:
+Active User Licenses: $145.00
+Enterprise Key Management: $50.00
+
+Total: $185.00
