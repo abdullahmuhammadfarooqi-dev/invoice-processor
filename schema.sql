@@ -1,3 +1,6 @@
+DROP TABLE IF EXISTS invoice_line_items;
+DROP TABLE IF EXISTS invoices;
+
 CREATE TABLE invoices (
     id SERIAL PRIMARY KEY,
     vendor_name VARCHAR(255) NOT NULL,
@@ -6,7 +9,8 @@ CREATE TABLE invoices (
     listed_total NUMERIC(10, 2) NOT NULL,
     math_valid BOOLEAN NOT NULL,
     source_file VARCHAR(255) NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    prompt_version VARCHAR(50) NOT NULL DEFAULT 'v1'
 );
 
 CREATE TABLE invoice_line_items (
