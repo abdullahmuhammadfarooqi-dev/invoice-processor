@@ -1,47 +1,39 @@
 import os
-import psycopg
-from analyzer.models import Invoice
+import psycopg2
 
-
-def get_connection() -> psycopg.Connection:
-    """Reads the DATABASE_URL from the environment and returns a Postgres
-
-    connection using psycopg.connect().
-    """
+def get_connection():
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise ValueError("DATABASE_URL environment variable is not set")
-    return psycopg.connect(database_url)
+    return psycopg2.connect(database_url)
 
-
-def save_invoice(conn: psycopg.Connection, invoice: Invoice) -> None:
-    """Inserts the invoice data into the invoices and invoice_line_items tables.
-
-    Uses parameterized queries and ensures transaction safety (commit on success,
-    rollback on failure).
-    """
+def save_invoice(
+    conn, 
+    invoice, 
+    calculated_total: float,
+    math_valid: bool,
+    source_file: str = 'API_Request', 
+    prompt_version: str = 'v1'
+) -> None:
     try:
         with conn.cursor() as cur:
-            # Insert invoice and retrieve its auto-generated ID
+            # Insert main invoice
             cur.execute(
                 """
                 INSERT INTO invoices (
-                    vendor_name,
-                    due_date,
-                    calculated_total,
-                    listed_total,
-                    math_valid,
-                    source_file
-                ) VALUES (%s, %s, %s, %s, %s, %s)
+                    vendor_name, due_date, calculated_total, listed_total,
+                    math_valid, source_file, prompt_version
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s)
                 RETURNING id
                 """,
                 (
                     invoice.vendor_name,
                     invoice.due_date,
-                    invoice.calculated_total,
+                    calculated_total,
                     invoice.listed_total,
-                    invoice.is_math_valid,
-                    invoice.source_file,
+                    math_valid,
+                    source_file,
+                    prompt_version,
                 ),
             )
             row = cur.fetchone()
@@ -49,14 +41,12 @@ def save_invoice(conn: psycopg.Connection, invoice: Invoice) -> None:
                 raise ValueError("Failed to retrieve generated invoice ID")
             invoice_id = row[0]
 
-            # Insert all associated line items
+            # Insert line items using our restored loop
             for item in invoice.line_items:
                 cur.execute(
                     """
                     INSERT INTO invoice_line_items (
-                        invoice_id,
-                        description,
-                        amount
+                        invoice_id, description, amount
                     ) VALUES (%s, %s, %s)
                     """,
                     (invoice_id, item.description, item.amount),
