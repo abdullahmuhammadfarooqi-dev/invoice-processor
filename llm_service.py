@@ -43,16 +43,17 @@ def strip_markdown_fences(text: str) -> str:
         text = text[:-3]
     return text.strip()
 
-async def analyze_invoice_with_llm(text: str) -> LLMExtraction:
+async def analyze_invoice_with_llm(text: str, context: str = "") -> LLMExtraction:
     from api import LLMExtraction
 
     user_content = f"<invoice>\n{text}\n</invoice>"
+    system_content = SYSTEM_PROMPT.replace("{context}", context)
 
     response = await client.chat.completions.create(
         model=MODEL,
         max_tokens=MAX_TOKENS,
         messages=[
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_content},
             {"role": "user", "content": user_content},
         ],
         response_format={"type": "json_object"},
@@ -74,7 +75,7 @@ async def analyze_invoice_with_llm(text: str) -> LLMExtraction:
         return parsed
     except ValidationError as e:
         retry_messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_content},
             {"role": "user", "content": user_content},
             {"role": "assistant", "content": raw_content},
             {
@@ -114,9 +115,9 @@ async def analyze_invoice_with_llm(text: str) -> LLMExtraction:
                 detail=f"Failed to parse invoice after retry. ValidationError: {str(e2)}"
             )
 
-async def process_invoice_pipeline(text: str) -> dict:
+async def process_invoice_pipeline(text: str, context: str = "") -> dict:
     # 1. AI Extraction
-    parsed_invoice = await analyze_invoice_with_llm(text)
+    parsed_invoice = await analyze_invoice_with_llm(text, context)
     
     # 2. Python Native Math Check
     calculated_total = sum(item.amount for item in parsed_invoice.line_items) + parsed_invoice.tax
@@ -138,5 +139,6 @@ async def process_invoice_pipeline(text: str) -> dict:
         "line_items": parsed_invoice.line_items,
         "listed_total": parsed_invoice.listed_total,
         "calculated_total": round(calculated_total, 2),
-        "math_valid": math_valid
+        "math_valid": math_valid,
+        "policy_compliance_notes": parsed_invoice.policy_compliance_notes
     }

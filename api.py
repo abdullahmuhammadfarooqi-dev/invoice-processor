@@ -39,6 +39,7 @@ class LLMExtraction(BaseModel):
     tax: float = Field(..., description="The total tax amount applied. Use 0.0 if no tax is listed.")
     listed_total: float = Field(..., description="The explicit grand total amount written on the document.")
     line_items: List[LineItem] = Field(..., description="Array of individual line items.")
+    policy_compliance_notes: str = Field(..., description="Check every single line item and total. State ALL policy violations found (e.g., exceeding limits, unauthorized expenses). Quote the specific clauses. If none, state 'Compliant'.")
 
 class AnalyzeResponse(LLMExtraction):
     calculated_total: float = Field(..., description="The native Python sum of line items + tax.")
@@ -103,7 +104,23 @@ async def semantic_search(question: str, top_k: int = 3) -> List[dict]:
 
 @app.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_invoice(request: AnalyzeRequest):
-    return await process_invoice_pipeline(request.text)
+    # Perform semantic search on the first 1000 characters of the invoice text
+    try:
+        chunks = await semantic_search(request.text[:1000], top_k=5)
+    except Exception as e:
+        logging.error(f"Semantic search failed during analysis: {e}")
+        chunks = []
+
+    # Format retrieved chunks into context_str
+    context_blocks = []
+    for chunk in chunks:
+        context_blocks.append(
+            f"Source: {chunk['document_name']} (Chunk: {chunk['chunk_index']})\n"
+            f"Content: {chunk['content']}"
+        )
+    context_str = "\n\n".join(context_blocks)
+
+    return await process_invoice_pipeline(request.text, context_str)
 
 @app.post("/ask", response_model=AskResponse)
 async def ask_rag(request: AskRequest):

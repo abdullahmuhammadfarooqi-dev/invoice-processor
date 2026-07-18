@@ -37,6 +37,22 @@ def manual_chunk_text(text: str, size: int, overlap: int) -> list[str]:
 def main():
     # 1. Environment & Setup
     load_dotenv()
+
+    # Default to global constants
+    chunk_size = CHUNK_SIZE
+    chunk_overlap = CHUNK_OVERLAP
+
+    # Check for CLI overrides
+    if len(sys.argv) == 3:
+        try:
+            chunk_size = int(sys.argv[1])
+            chunk_overlap = int(sys.argv[2])
+        except ValueError:
+            print("Warning: CLI arguments must be integers. Falling back to default constants.", file=sys.stderr)
+
+    # Print out active settings for verification
+    print(f"Active CHUNK_SIZE: {chunk_size}")
+    print(f"Active CHUNK_OVERLAP: {chunk_overlap}\n")
     
     # Updated to use the GitHub Student Pack token
     github_token = os.environ.get("GITHUB_TOKEN")
@@ -75,7 +91,7 @@ def main():
                 print(f"Warning: Failed to read {filename}: {e}", file=sys.stderr)
                 continue
                 
-            chunks = manual_chunk_text(content, CHUNK_SIZE, CHUNK_OVERLAP)
+            chunks = manual_chunk_text(content, chunk_size, chunk_overlap)
             for idx, chunk_content in enumerate(chunks):
                 chunk_collection.append({
                     "document_name": filename,

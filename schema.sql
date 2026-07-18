@@ -19,3 +19,12 @@ CREATE TABLE invoice_line_items (
     description VARCHAR(255) NOT NULL,
     amount NUMERIC(10, 2) NOT NULL
 );
+CREATE EXTENSION IF NOT EXISTS vector;
+
+CREATE TABLE IF NOT EXISTS chunks (
+    id SERIAL PRIMARY KEY,
+    document_name VARCHAR(255) NOT NULL,
+    chunk_index INT NOT NULL,
+    content TEXT NOT NULL,
+    embedding vector(1536)
+);
