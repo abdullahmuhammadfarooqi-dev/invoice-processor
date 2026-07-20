@@ -59,7 +59,7 @@ class AskResponse(BaseModel):
 
 app = FastAPI()
 
-async def semantic_search(question: str, top_k: int = 3) -> List[dict]:
+async def semantic_search(question: str, top_k: int = 3, doc_filter: str = "%") -> List[dict]:
     """Helper function to vectorize query and perform similarity search on Supabase using pgvector."""
     DISTANCE_THRESHOLD = 0.82
 
@@ -80,13 +80,16 @@ async def semantic_search(question: str, top_k: int = 3) -> List[dict]:
     results = []
     try:
         with conn.cursor() as cur:
+            # We added the WHERE clause here to filter at the database level!
             query = """
                 SELECT document_name, chunk_index, content, (embedding <=> %s::vector) AS distance
                 FROM chunks
+                WHERE document_name LIKE %s
                 ORDER BY distance ASC
                 LIMIT %s;
             """
-            cur.execute(query, (vector_str, top_k))
+            # Pass doc_filter into the execute variables
+            cur.execute(query, (vector_str, doc_filter, top_k))
             rows = cur.fetchall()
             for row in rows:
                 distance = float(row[3])
@@ -101,7 +104,6 @@ async def semantic_search(question: str, top_k: int = 3) -> List[dict]:
         conn.close()
 
     return results
-
 @app.post("/analyze", response_model=AnalyzeResponse)
 async def analyze_invoice(request: AnalyzeRequest):
     # Perform semantic search on the first 1000 characters of the invoice text

@@ -1,80 +1,88 @@
-'''
-PREDICTION BEFORE RUNNING:
-1. A vs B (Paraphrases) - Highest Similarity
-2. C vs D (Same topic, different meaning) - High Similarity
-3. A vs C (Different topics, same domain) - Moderate Similarity
-4. E vs F (Completely unrelated) - Lowest Similarity
-'''
-
 import os
-import sys
+import itertools
 import numpy as np
-from dotenv import load_dotenv
 from openai import OpenAI
+from dotenv import load_dotenv
 
-# 2. Define the sentences
-A = "The corporate limit for domestic hotel stays is 25,000 PKR per night."
-B = "Employees cannot exceed twenty-five thousand rupees daily for local lodging."
-C = "All international flights require C-Suite approval and 14 days notice."
-D = "Domestic flights must be booked in Economy Class through the travel desk."
-E = "The relational database schema is structured to comply with third normal form."
-F = "The homemade macaroni is prepared with garlic paste, soy sauce, and chili without butter."
+"""
+PREDICTION LOG:
+Before running the embeddings, I predict the cosine similarity rankings will be:
+1. Paraphrase pair (S1 & S2): ~0.85 to 0.90 (Highest similarity)
+2. Same topic, different meaning (S3 & S4): ~0.60 to 0.75 (Moderate similarity)
+3. Unrelated pair (S5 & S6): ~0.10 to 0.25 (Lowest similarity)
+4. All other cross-category pairs will fall between 0.10 and 0.40.
 
-# 5. Raw Math Implementation for Cosine Similarity
-def compute_similarity(vec1, vec2) -> float:
-    """Calculates cosine similarity manually using numpy's dot product and norms."""
-    dot_product = np.dot(vec1, vec2)
-    norm1 = np.linalg.norm(vec1)
-    norm2 = np.linalg.norm(vec2)
-    if norm1 == 0 or norm2 == 0:
-        return 0.0
-    return float(dot_product / (norm1 * norm2))
+ACTUAL RESULTS (Paste terminal output below after running):
+Score: 0.7283 | S1 & S2
+Score: 0.4463 | S3 & S4
+Score: 0.2544 | S1 & S3
+Score: 0.2390 | S2 & S3
+Score: 0.2320 | S1 & S4
+Score: 0.2207 | S2 & S4
+Score: 0.0904 | S3 & S5
+Score: 0.0748 | S4 & S6
+Score: 0.0606 | S3 & S6
+Score: 0.0588 | S4 & S5
+Score: 0.0555 | S2 & S6
+Score: 0.0510 | S1 & S6
+Score: 0.0270 | S5 & S6
+Score: 0.0136 | S1 & S5
+Score: 0.0094 | S2 & S5
 
-def main():
-    # 3. Load environment and setup client
-    load_dotenv()
+REFLECTION:
+My prediction overestimated the similarity scores; the text-embedding-3-small model is much stricter than anticipated (paraphrases scored ~0.73 instead of 0.90). Because unrelated items scored ~0.02 similarity (distance ~0.98) and loosely related cross-pairs scored ~0.25 similarity (distance ~0.75), my pgvector distance threshold of 0.82 perfectly sits in the gap, allowing related context while safely dropping pure hallucinations.
+"""
+
+# 1. Six sentences representing the domain
+sentences = [
+    # Paraphrase pair (Same meaning, different words)
+    "Employees are allowed a maximum of 25000 PKR per night for domestic hotel stays.", # S1
+    "The daily cap for lodging within the country is strictly set at 25000 PKR.",        # S2
     
-    github_token = os.environ.get("GITHUB_TOKEN")
-    if not github_token:
-        print("Error: GITHUB_TOKEN environment variable is not set.", file=sys.stderr)
-        return
-        
+    # Same topic, different meaning
+    "International flights must be booked in economy class.",                           # S3
+    "International flight baggage fees are not reimbursable under any circumstances.",  # S4
+    
+    # Unrelated pair
+    "The new server architecture uses a load balancer for traffic distribution.",       # S5
+    "Chocolate chip cookies require baking at 350 degrees for twelve minutes."          # S6
+]
+
+def cosine_similarity(a, b):
+    """Calculate manual cosine similarity (dot product divided by product of norms)."""
+    return np.dot(a, b) / (np.linalg.norm(a) * np.linalg.norm(b))
+
+def run_probe():
+    load_dotenv()
     client = OpenAI(
         base_url="https://models.inference.ai.azure.com",
-        api_key=github_token
+        api_key=os.environ.get("GITHUB_TOKEN")
     )
-
-    # 4. Vectorization: Exactly one batch embeddings API call
-    sentences = [A, B, C, D, E, F]
-    print("Requesting embeddings batch from API...")
-    try:
-        response = client.embeddings.create(
-            model="text-embedding-3-small",
-            input=sentences
-        )
-    except Exception as e:
-        print(f"Error: Embeddings generation failed: {e}", file=sys.stderr)
-        return
-
-    # Extract vectors in the corresponding index order
-    vectors = [np.array(data.embedding) for data in response.data]
-    vA, vB, vC, vD, vE, vF = vectors
-
-    # 6. Calculate similarities for targeted pairs
-    results = [
-        ("A vs B (Paraphrases)", compute_similarity(vA, vB)),
-        ("C vs D (Same topic, different meaning)", compute_similarity(vC, vD)),
-        ("A vs C (Different topics, same domain)", compute_similarity(vA, vC)),
-        ("E vs F (Completely unrelated)", compute_similarity(vE, vF))
-    ]
-
-    # Sort in descending order (highest similarity first)
-    sorted_results = sorted(results, key=lambda x: x[1], reverse=True)
-
-    print("\n=== Similarity Calibration Results ===")
-    for label, score in sorted_results:
-        print(f"{label}: {score:.4f}")
-    print("=======================================")
+    
+    print("Vectorizing 6 sentences...")
+    response = client.embeddings.create(
+        model="text-embedding-3-small",
+        input=sentences
+    )
+    
+    embeddings = [item.embedding for item in response.data]
+    results = []
+    
+    # Calculate all 15 combinations (6 choose 2)
+    for i, j in itertools.combinations(range(len(sentences)), 2):
+        score = cosine_similarity(embeddings[i], embeddings[j])
+        results.append((score, i+1, j+1))
+        
+    # Sort by similarity descending (highest first)
+    results.sort(reverse=True, key=lambda x: x[0])
+    
+    print("\n--- COSINE SIMILARITY RESULTS ---")
+    for score, i, j in results:
+        print(f"Score: {score:.4f} | S{i} & S{j}")
+        
+    print("\nRemember: This is SIMILARITY (1.0 = identical).")
+    print("pgvector <=> uses DISTANCE (0.0 = identical).")
+    print("Distance = 1.0 - Similarity.")
 
 if __name__ == "__main__":
-    main()
+    run_probe()

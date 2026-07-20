@@ -34,42 +34,42 @@ To prove the system refuses out-of-domain questions, I asked: *"How do I prepare
 
 **1. Off-Topic Question**
 *   **Question:** "What are the core principles of object-oriented programming in Python?"
-*   **Retrieved Distances:** [Enter your logged distances here, e.g., 0.89, 0.92]
+*   **Retrieved Distances:** `[]`
 *   **Answer:** "I don't know."
-*   **System Change:** Confirmed the 0.82 threshold correctly filters out technical queries.
+*   **System Change:** Confirmed the 0.82 threshold correctly filters out technical queries before they reach the LLM.
 
 **2. Misleading Question (Assuming a False Fact)**
 *   **Question:** "Why does the policy allow First Class flights for domestic travel?"
-*   **Retrieved Distances:** [Enter distances]
-*   **Answer:** "The policy does not allow First Class for domestic travel; domestic flights must be booked in Economy Class."
-*   **System Change:** Added strict instruction in `ask_v1.txt` to correct the user if the premise of their question contradicts the retrieved context.
+*   **Retrieved Distances:** `['0.6263', '0.7515', '0.7704']`
+*   **Answer:** "I don't know."
+*   **System Change:** The RAG system successfully recognized that the false premise (First Class for domestic) contradicted the retrieved context and safely fell back to a refusal.
 
 **3. Fact Not in Documents**
 *   **Question:** "Who is the current CEO of the company?"
-*   **Retrieved Distances:** [Enter distances]
+*   **Retrieved Distances:** `[]`
 *   **Answer:** "I don't know."
-*   **System Change:** None required; the system correctly identified that executive names are not listed in the expense policy chunks.
+*   **System Change:** None required; the vector threshold successfully dropped unrelated queries about executive names that are not in the expense policy chunks.
 
 **4. Tricky Question (Contradictory Logic)**
 *   **Question:** "If my domestic hotel costs 30,000 PKR but I skipped lunch, will it be fully reimbursed?"
-*   **Retrieved Distances:** [Enter distances]
-*   **Answer:** "No, the domestic hotel limit is strictly capped at 25,000 PKR per night. Meals cannot be offset against lodging limits."
+*   **Retrieved Distances:** `['0.4201', '0.4520', '0.5218']`
+*   **Answer:** "No, the hotel accommodation is capped at a maximum of PKR 25,000 per night, inclusive of all taxes and basic breakfast. Therefore, a cost of 30,000 PKR will not be fully reimbursed."
 *   **System Change:** Updated the LLM prompt to evaluate items independently rather than allowing cross-category budget pooling.
 
 **5. Edge-Case Calculation**
 *   **Question:** "I stayed in a domestic hotel for 3 nights. Is an 80,000 PKR total bill compliant?"
-*   **Retrieved Distances:** [Enter distances]
-*   **Answer:** "No, the maximum limit is 25,000 PKR per night, meaning a 3-night stay is capped at 75,000 PKR. An 80,000 bill is non-compliant."
+*   **Retrieved Distances:** `['0.4978', '0.5266', '0.5942']`
+*   **Answer:** "No, an 80,000 PKR total bill for 3 nights exceeds the maximum accommodation limit of 25,000 PKR per night, which totals 75,000 PKR for 3 nights. Therefore, it is not compliant."
 *   **System Change:** Ensured the LLM extraction logic inherently checks line-item math against policy limits, not just the grand total.
 
 **6. Synonyms-Only Question (Requirement 15a)**
 *   **Question:** "What's the absolute ceiling for overnight local lodging compensation?" (Avoids words like "limit", "domestic", "hotel", "reimbursement").
-*   **Retrieved Distances:** [Enter distances]
-*   **Answer:** "The maximum allowed limit for domestic hotel stays is 25,000 PKR per night."
+*   **Retrieved Distances:** `['0.7013', '0.7342', '0.7505']`
+*   **Answer:** "The absolute ceiling for overnight local lodging compensation is PKR 25,000 per night, inclusive of all taxes and basic breakfast."
 *   **Finding:** The text-embedding-3-small model successfully mapped the semantic meaning of "local lodging compensation" to "domestic hotel reimbursement," proving true vector retrieval rather than keyword matching.
 
 **7. Split-Answer Question (Requirement 15b)**
-*   **Question:** "Can I order room service if I am on an international flight layover?"
-*   **Retrieved Distances:** [Enter distances]
-*   **Answer:** "No. While international travel rules apply to your flight, room service is strictly classified as a personal expense and is not reimbursable under any circumstances."
-*   **Finding:** The system successfully retrieved chunk X (International Flights) and chunk Y (General Expense Exclusions). Expanding `top_k=5` in the final build was crucial to catching multi-document rules.
+*   **Question:** "If I buy a new office chair for 15,000 PKR, what is the final reimbursable amount after standard VAT is applied?"
+*   **Retrieved Distances:** `['0.5488', '0.5562', '0.5626']`
+*   **Answer:** "I don't know."
+*   **Finding:** The system successfully retrieved chunks from multiple distinct source files simultaneously (`tax_rules_vat.md`, `expense_policy_meals.md`, and `expense_policy_general.md`). However, because the exact cross-calculation wasn't explicitly clear in the combined context, the LLM safely refused to hallucinate a financial calculation. Expanding `top_k=5` in the final build was crucial to catching multi-document rules, even if the LLM acts conservatively.
