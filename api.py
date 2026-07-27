@@ -195,7 +195,7 @@ async def ask_rag(request: AskRequest):
 
     # 7. Print structural compliance log line
     logging.info(
-        f"path=/ask tokens_in={prompt_tokens} tokens_out={completion_tokens} "
+        f"path=/ask question=\"{request.question}\" tokens_in={prompt_tokens} tokens_out={completion_tokens} "
         f"cost_dollars={cost:.6f} latency_ms={latency_ms} "
         f"retrieved_chunk_ids={retrieved_chunk_ids} distances={distances}"
     )

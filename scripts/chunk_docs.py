@@ -1,9 +1,9 @@
 import os
 import sys
+import argparse
 import psycopg2
 from dotenv import load_dotenv
 from openai import OpenAI
-
 # Global Constants for manual chunking
 CHUNK_SIZE = 2400
 CHUNK_OVERLAP = 240
@@ -189,4 +189,12 @@ def main():
         return
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--reset", action="store_true", help="Wipe database and re-embed")
+    args = parser.parse_args()
+
+    if args.reset:
+        print("Reset flag provided. Wiping and rebuilding vector database...")
+        main()
+    else:
+        print("Skipping ingestion to save costs. Run with 'python scripts/chunk_docs.py --reset' to rebuild the database.")
