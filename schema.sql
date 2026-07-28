@@ -28,3 +28,24 @@ CREATE TABLE IF NOT EXISTS chunks (
     content TEXT NOT NULL,
     embedding vector(1536)
 );
+-- Incoming Webhook Events Tracking
+CREATE TABLE IF NOT EXISTS events (
+    id SERIAL PRIMARY KEY,
+    idempotency_key VARCHAR(255) UNIQUE NOT NULL,
+    payload JSONB NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Human-in-the-Loop Pending Actions Gateway
+CREATE TABLE IF NOT EXISTS pending_actions (
+    id SERIAL PRIMARY KEY,
+    invoice_id INT REFERENCES invoices(id) ON DELETE CASCADE,
+    action_type VARCHAR(100) NOT NULL DEFAULT 'payment_recommendation',
+    payload JSONB NOT NULL,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending', -- pending, approved, rejected, sending, sent
+    idempotency_key VARCHAR(255) UNIQUE NOT NULL,
+    send_id UUID UNIQUE NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    decided_at TIMESTAMP,
+    sent_at TIMESTAMP
+);
