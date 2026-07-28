@@ -1,0 +1,21 @@
+# Actionable Task List
+
+* **Initialize & Document:**Create PLAN.md and set up the foundational .env and .env.example files to secure secrets.
+
+* **Configure Notification Channel:** Obtain a webhook.site URL and save it to the environment.
+
+* **Database Migrations:** Write and execute the SQL schema for the pending_actions table (enforcing idempotency and send UUID constraints) and the events table.
+
+* **Construct Agent Tools:** Write three standalone Python functions (query_invoices, search_policy, send_notification) with Pydantic schemas and test them locally in a Python shell.
+
+* **Build Agent Loop:** Develop the core execution while-loop that passes tool definitions to Claude, executes tools, appends tool_result blocks, and halts at a strict 10-iteration cap.
+
+* **Implement Tool Fault Tolerance:** Wrap all tool executions in try/except blocks to return is_error=True states back to the LLM instead of crashing the agent loop.
+
+* **Webhook Receiver (Express):** Build an Express Node.js service that validates the incoming invoice JSON, checks the idempotency key, acks with an HTTP 200 fast, and triggers the Python agent.
+
+* **Exponential Backoff & Retries:** Wrap external calls (Claude API, notifications) in a retry helper that implements exponential backoff (handling 5xx and timeouts, instantly failing 4xx, and respecting 429 Retry-After headers).
+
+* **Approval Gate & Exactly-Once Endpoints:** Modify the notification tool to save a 'pending' state to the database instead of sending. Build FastAPI endpoints to fetch pending actions, approve them using conditional SQL updates to prevent double-sends, and reject them.
+
+* **React Dashboard:** Build the Vite/React/Tailwind frontend to list invoices and pending actions, manually verifying loading, empty, and error states.
