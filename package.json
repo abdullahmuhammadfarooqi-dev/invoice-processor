@@ -1,0 +1,29 @@
+{
+  "name": "invoice-processor",
+  "version": "1.0.0",
+  "description": "An end-to-end Python ETL pipeline that extracts unstructured invoice text, validates math and formats, and safely loads the data into a PostgreSQL database.",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abdullahmuhammadfarooqi-dev/invoice-processor.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/abdullahmuhammadfarooqi-dev/invoice-processor/issues"
+  },
+  "homepage": "https://github.com/abdullahmuhammadfarooqi-dev/invoice-processor#readme",
+  "dependencies": {
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "pg": "^8.22.0"
+  }
+}
