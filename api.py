@@ -10,6 +10,10 @@ from openai import AsyncOpenAI
 
 from pricing import calculate_cost
 from llm_service import process_invoice_pipeline
+import uuid
+import json
+from fastapi import Request
+from agent import run_agent_loop
 
 # Load environment variables
 load_dotenv()
@@ -206,3 +210,63 @@ async def ask_rag(request: AskRequest):
         answer=answer_text,
         sources=sources
     )
+@app.post("/api/process-invoice")
+async def process_invoice(request: Request):
+    # Parse the incoming JSON payload from Node.js
+    invoice_data = await request.json()
+    
+    # 1. Run the agent loop
+    try:
+        logging.info(f"Triggering agent loop for invoice {invoice_data.get('id', 'unknown')}")
+        conversation_log = run_agent_loop(invoice_data)
+    except Exception as e:
+        logging.error(f"Agent loop failed: {e}")
+        return {"status": "error", "message": str(e)}
+    
+# 2. Extract final text response (find the last message from the assistant)
+    final_text = ""
+    for msg in reversed(conversation_log):
+        # Handle regular Python dictionaries
+        if isinstance(msg, dict):
+            if msg.get("role") == "assistant" and isinstance(msg.get("content"), str):
+                final_text = msg.get("content")
+                break
+        # Handle OpenAI ChatCompletionMessage objects
+        else:
+            if getattr(msg, "role", None) == "assistant" and getattr(msg, "content", None):
+                final_text = getattr(msg, "content")
+                break
+            
+    if not final_text:
+        final_text = "No final recommendation provided by agent."    # 3. Log to pending_actions table
+    database_url = os.environ.get("DATABASE_URL")
+    try:
+        conn = psycopg2.connect(database_url)
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO pending_actions 
+                (invoice_id, action_type, payload, status, idempotency_key, send_id) 
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    invoice_data.get("id", 0),
+                    'payment_recommendation',
+                    json.dumps({"agent_decision": final_text}),
+                    'pending',
+                    uuid.uuid4().hex,
+                    str(uuid.uuid4())
+                )
+            )
+        conn.commit()
+        conn.close()
+        logging.info("Agent decision successfully saved to pending_actions.")
+    except Exception as db_err:
+        logging.error(f"Failed to log to pending_actions: {db_err}")
+        return {"status": "error", "message": f"Database error: {str(db_err)}"}
+        
+    return {"status": "success", "message": "Agent processing complete and logged to pending_actions"}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="127.0.0.1", port=8000)
