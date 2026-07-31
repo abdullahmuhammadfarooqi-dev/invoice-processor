@@ -14,6 +14,8 @@ import uuid
 import json
 from fastapi import Request
 from agent import run_agent_loop
+import httpx
+from retry_helper import execute_with_retry
 
 # Load environment variables
 load_dotenv()
@@ -60,9 +62,18 @@ class SourceInfo(BaseModel):
 class AskResponse(BaseModel):
     answer: str
     sources: List[SourceInfo]
+from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
 
+# Enable CORS for local Vite dev server
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 async def semantic_search(question: str, top_k: int = 3, doc_filter: str = "%") -> List[dict]:
     """Helper function to vectorize query and perform similarity search on Supabase using pgvector."""
     DISTANCE_THRESHOLD = 0.82
@@ -266,6 +277,142 @@ async def process_invoice(request: Request):
         return {"status": "error", "message": f"Database error: {str(db_err)}"}
         
     return {"status": "success", "message": "Agent processing complete and logged to pending_actions"}
+from fastapi import HTTPException
+from pydantic import BaseModel
+
+class ActionResponse(BaseModel):
+    status: str
+    message: str
+@app.get("/invoices")
+async def get_invoices():
+    """Fetch all processed invoices for the dashboard list view."""
+    database_url = os.environ.get("DATABASE_URL")
+    conn = psycopg2.connect(database_url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, vendor_name, due_date, listed_total, calculated_total, math_valid FROM invoices ORDER BY id DESC"
+            )
+            rows = cur.fetchall()
+            
+            invoices = []
+            for row in rows:
+                invoices.append({
+                    "id": row[0],
+                    "vendor_name": row[1],
+                    "due_date": str(row[2]) if row[2] else None,
+                    "listed_total": float(row[3]) if row[3] is not None else None,
+                    "calculated_total": float(row[4]) if row[4] is not None else None,
+                    "math_valid": row[5]
+                })
+        return {"invoices": invoices}
+    finally:
+        conn.close()
+
+@app.get("/actions")
+async def get_pending_actions(status: str = "pending"):
+    """Fetch all actions currently waiting for human approval."""
+    database_url = os.environ.get("DATABASE_URL")
+    conn = psycopg2.connect(database_url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, invoice_id, action_type, payload, status FROM pending_actions WHERE status = %s",
+                (status,)
+            )
+            rows = cur.fetchall()
+            
+            actions = []
+            for row in rows:
+                actions.append({
+                    "id": row[0],
+                    "invoice_id": row[1],
+                    "action_type": row[2],
+                    "payload": row[3],
+                    "status": row[4]
+                })
+        return {"actions": actions}
+    finally:
+        conn.close()
+
+@app.post("/actions/{action_id}/approve")
+async def approve_action(action_id: int):
+    """Exactly-once approval: Claim the row, then execute the action."""
+    database_url = os.environ.get("DATABASE_URL")
+    conn = psycopg2.connect(database_url)
+    try:
+        with conn.cursor() as cur:
+            # 1. Claim the row (Exactly-Once Lock)
+            cur.execute(
+                """
+                UPDATE pending_actions 
+                SET status = 'sending' 
+                WHERE id = %s AND status = 'pending' 
+                RETURNING id, payload, send_id
+                """,
+                (action_id,)
+            )
+            row = cur.fetchone()
+            
+            if not row:
+                logging.info(f"Action {action_id} already processed, skipped.")
+                return {"status": "success", "message": "already processed, skipped"}
+                
+            payload = row[1]
+            send_id = row[2]
+            
+            # 2. Execute the resilient webhook send via retry_helper
+            logging.info(f"Sending notification for action {action_id} with idempotency key {send_id}...")
+            
+            def send_webhook():
+                # This points to your Node.js server running in Terminal 2!
+                response = httpx.post(
+                    "http://localhost:3000/webhook",
+                    json={"idempotency_key": send_id, "data": payload},
+                    timeout=5.0
+                )
+                response.raise_for_status()
+                return response
+            
+            try:
+                execute_with_retry(send_webhook, max_attempts=3)
+            except Exception as e:
+                # If all 3 retries fail, roll back the status so a human can try again later
+                cur.execute("UPDATE pending_actions SET status = 'pending' WHERE id = %s", (action_id,))
+                conn.commit()
+                raise HTTPException(status_code=500, detail=f"Webhook failed after retries: {str(e)}")
+            
+            # 3. Mark as successfully sent
+            cur.execute(
+                "UPDATE pending_actions SET status = 'sent', sent_at = CURRENT_TIMESTAMP WHERE id = %s",
+                (action_id,)
+            )
+            conn.commit()
+            
+        return {"status": "success", "message": f"Action {action_id} approved and sent to webhook."}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+@app.post("/actions/{action_id}/reject")
+async def reject_action(action_id: int):
+    """Reject the action and send nothing."""
+    database_url = os.environ.get("DATABASE_URL")
+    conn = psycopg2.connect(database_url)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE pending_actions SET status = 'rejected', decided_at = CURRENT_TIMESTAMP WHERE id = %s",
+                (action_id,)
+            )
+            conn.commit()
+        return {"status": "success", "message": f"Action {action_id} rejected."}
+    except Exception as e:
+        conn.rollback()
+        raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()    
 
 if __name__ == "__main__":
     import uvicorn

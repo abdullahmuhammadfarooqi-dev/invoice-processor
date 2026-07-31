@@ -24,11 +24,14 @@ def main():
         api_key=github_token
     )
 
-    # 2. Define the hardcoded question
-    question = "What is the maximum allowed limit for an overnight hotel stay?"
-    print(f"Question: '{question}'\n")
-
+    # 2. Get the Question
+    if len(sys.argv) > 1:
+        question = sys.argv[1]
+    else:
+        question = "What is the maximum allowed limit for an overnight hotel stay?"
+        
     # 3. Query Vectorization
+    print(f"Question: '{question}'\n")
     print("Generating embedding for the query...")
     try:
         response = client.embeddings.create(

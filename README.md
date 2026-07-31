@@ -73,3 +73,49 @@ To prove the system refuses out-of-domain questions, I asked: *"How do I prepare
 *   **Retrieved Distances:** `['0.5488', '0.5562', '0.5626']`
 *   **Answer:** "I don't know."
 *   **Finding:** The system successfully retrieved chunks from multiple distinct source files simultaneously (`tax_rules_vat.md`, `expense_policy_meals.md`, and `expense_policy_general.md`). However, because the exact cross-calculation wasn't explicitly clear in the combined context, the LLM safely refused to hallucinate a financial calculation. Expanding `top_k=5` in the final build was crucial to catching multi-document rules, even if the LLM acts conservatively.
+## Stage 4 - Human-in-the-Loop & System Resilience
+
+In this stage, the AI-driven pipeline was connected to a React frontend, allowing a human auditor to review pending compliance actions and approve or reject them. The backend was fortified with exponential backoff to ensure webhook delivery even during network instability.
+
+### System Verification Logs
+
+*  **Frontend / Backend Communication:** The React dashboard successfully communicates with the Python FastAPI backend, continuously polling for processed invoices and pending human-in-the-loop actions.
+
+* ```text
+INFO:     127.0.0.1:58960 - "GET /invoices HTTP/1.1" 200 OK
+INFO:     127.0.0.1:50085 - "GET /actions?status=pending HTTP/1.1" 200 OK
+INFO:     127.0.0.1:63804 - "GET /actions?status=sent HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64035 - "GET /actions?status=rejected HTTP/1.1" 200 OK```
+
+*  **Resilient Webhook Delivery:** Upon human approval, the Python backend locks the database row and successfully transmits the payload to the Node.js financial ingestion server.
+
+```text
+==================================
+[Webhook Received] Successfully caught the approval!
+Payload Data: {
+  idempotency_key: '715cb4eb-a3a7-4b8b-a227-e8d832fe4465',       
+  data: {
+    agent_decision: 'The invoice from GitHub for the Copilot subscription has been reviewed and approved. The following points were considered:\n' +
+      '\n' +
+      '1. **Vendor History**: No duplication or pricing anomalies were found in past invoices from GitHub.\n' +
+      '2. **Invoice Accuracy**: The listed total matches the calculated total, and the math is correct.\n' +
+      '3. **Policy Compliance**: No restrictions were found against software subscription reimbursements in the corporate policies.\n' +
+      '\n' +
+      'The recommendation to approve the invoice has been successfully sent.'
+  }
+}
+==================================
+```
+Technical Challenges & Resolutions
+
+* **Tailwind CSS Version 4 Migration:** During frontend scaffolding, the system defaulted to installing the newly released Tailwind CSS v4. The legacy postcss.config.js and npx tailwindcss init configuration is no longer supported in v4, causing a build failure.
+
+* **Fix:** I bypassed the PostCSS setup entirely by installing the native @tailwindcss/vite plugin, updating vite.config.js to include the plugin, and streamlining the index.css import to a single @import "tailwindcss"; directive.
+
+* **UI Framework Typo Correction:**While styling the action buttons for the human-in-the-loop dashboard, a bug prevented the "Reject" button from rendering its intended color palette.
+
+* **Fix:** The AI-generated UI code attempted to use bg-red-650 and hover:bg-red-550. These are not standard values in the Tailwind default color palette. I manually debugged the JSX and refactored the classes to conform to standard steps: bg-red-600 and hover:bg-red-500, restoring the UI functionality.
+
+* **Webhook Delivery Resilience:** To ensure network failures do not result in dropped financial actions, a custom retry_helper.py was implemented.
+
+* **Fix:** The execute_with_retry wrapper uses httpx to send the payload to the Node.js webhook server. It handles 5xx server errors and connection timeouts using exponential backoff (1s, 2s, 4s delays), and respects Retry-After headers for 429 Rate Limited responses.

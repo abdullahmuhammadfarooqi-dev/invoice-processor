@@ -10,6 +10,7 @@ const pool = new Pool({
     connectionString: process.env.DATABASE_URL
 });
 
+// 1. INGRESS: Receives external invoices and sends them to Python
 app.post('/webhook/invoices', (req, res) => {
     const { vendor, line_items, subtotal, tax, total } = req.body;
 
@@ -63,6 +64,16 @@ app.post('/webhook/invoices', (req, res) => {
             }
         }
     })();
+});
+
+// 2. EGRESS: Receives the final approval decision from Python
+app.post('/webhook', (req, res) => {
+    console.log('\n==================================');
+    console.log('[Webhook Received] Successfully caught the approval!');
+    console.log('Payload Data:', req.body);
+    console.log('==================================\n');
+
+    res.status(200).json({ status: 'Success! Webhook received.' });
 });
 
 const PORT = process.env.PORT || 3000;
