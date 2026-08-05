@@ -2,20 +2,20 @@ import os
 import json
 from openai import OpenAI
 from agent_tools import agent_tools, query_invoices, search_policy, send_notification
+from pricing import calculate_cost
 
 def run_agent_loop(invoice_data: dict) -> list:
     """
-    Implements the core agentic loop using the OpenAI SDK with GitHub Models.
+    Implements the core agentic loop using the OpenAI SDK.
     Runs a while loop with a hard cap of 10 iterations to process tool calls and compliance logic.
     """
-    github_token = os.environ.get("GITHUB_TOKEN")
-    if not github_token:
-        raise ValueError("GITHUB_TOKEN environment variable is not set")
+    openai_api_key = os.environ.get("OPENAI_API_KEY")
+    if not openai_api_key:
+        raise ValueError("OPENAI_API_KEY environment variable is not set")
 
-    # Initialize OpenAI client pointing to GitHub Models
+    # Initialize OpenAI client
     client = OpenAI(
-        base_url="https://models.inference.ai.azure.com",
-        api_key=github_token
+        api_key=openai_api_key
     )
 
     # Convert Anthropic tool schemas to OpenAI format on the fly
@@ -41,15 +41,19 @@ def run_agent_loop(invoice_data: dict) -> list:
 
     messages = [{"role": "user", "content": prompt}]
     
-    print("Starting agentic loop (OpenAI / GitHub Models)...")
+    print("Starting agentic loop (OpenAI)...")
+    
+    # Initialize Cumulative Token Trackers
+    total_input_tokens = 0
+    total_output_tokens = 0
 
     for iteration in range(1, 11):
         print(f"\n--- Iteration {iteration}/10 ---")
         
         try:
-            # We use gpt-4o as the standard powerful model on GitHub Models
+            # Switched to gpt-4o-mini for maximum cost efficiency and speed
             response = client.chat.completions.create(
-                model="gpt-4o",
+                model="gpt-4o-mini",
                 messages=messages,
                 tools=openai_tools,
                 temperature=0.1
@@ -57,6 +61,11 @@ def run_agent_loop(invoice_data: dict) -> list:
         except Exception as err:
             print(f"Network error calling API: {err}")
             break
+
+        # Accumulate Tokens for this specific iteration
+        if response.usage:
+            total_input_tokens += response.usage.prompt_tokens
+            total_output_tokens += response.usage.completion_tokens
 
         response_message = response.choices[0].message
         
@@ -112,6 +121,14 @@ def run_agent_loop(invoice_data: dict) -> list:
             break
     else:
         print("Warning: Hard cap of 10 iterations reached.")
+
+    # Calculate and Print Final Agent Run Cost
+    total_cost = calculate_cost(total_input_tokens, total_output_tokens)
+    print("\n=========================================")
+    print(f"🎯 AGENT TASK COMPLETED")
+    print(f"📊 Tokens Used : {total_input_tokens} In | {total_output_tokens} Out")
+    print(f"💸 Total Cost  : ${total_cost:.6f}")
+    print("=========================================\n")
 
     return messages
 

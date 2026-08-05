@@ -1,0 +1,13 @@
+Extract all invoice records from the following text and fix the formatting.
+Return a JSON object with a single key 'invoices', containing an array of objects.
+Each object must have these exact keys. If a value is missing, use null.
+- vendor (string)
+- due_date (string YYYY-MM-DD)
+- description (string)
+- unit_price (number)
+- quantity (number)
+- tax (number)
+- total (number)
+
+Text:
+{raw_text}

@@ -27,10 +27,9 @@ PROMPT_PATH = os.path.join(os.path.dirname(__file__), "prompts", "analyze_v1.txt
 with open(PROMPT_PATH, "r", encoding="utf-8") as f:
     SYSTEM_PROMPT = f.read()
 
-# Initialize the asynchronous OpenAI client
+# Initialize the asynchronous OpenAI client using official API
 client = AsyncOpenAI(
-    base_url="https://models.inference.ai.azure.com",
-    api_key=os.environ.get("GITHUB_TOKEN"),
+    api_key=os.environ.get("OPENAI_API_KEY"),
 )
 
 def strip_markdown_fences(text: str) -> str:

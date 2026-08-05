@@ -4,6 +4,7 @@ import argparse
 import psycopg2
 from dotenv import load_dotenv
 from openai import OpenAI
+
 # Global Constants for manual chunking
 CHUNK_SIZE = 2400
 CHUNK_OVERLAP = 240
@@ -54,10 +55,10 @@ def main():
     print(f"Active CHUNK_SIZE: {chunk_size}")
     print(f"Active CHUNK_OVERLAP: {chunk_overlap}\n")
     
-    # Updated to use the GitHub Student Pack token
-    github_token = os.environ.get("GITHUB_TOKEN")
-    if not github_token:
-        print("Error: GITHUB_TOKEN environment variable is not set.", file=sys.stderr)
+    # Updated to use official OpenAI API Key
+    openai_api_key = os.environ.get("OPENAI_API_KEY")
+    if not openai_api_key:
+        print("Error: OPENAI_API_KEY environment variable is not set.", file=sys.stderr)
         return
         
     database_url = os.environ.get("DATABASE_URL")
@@ -65,10 +66,9 @@ def main():
         print("Error: DATABASE_URL environment variable is not set.", file=sys.stderr)
         return
 
-    # Initialize OpenAI client pointing to the Azure Inference endpoint
+    # Initialize OpenAI client using official API
     client = OpenAI(
-        base_url="https://models.inference.ai.azure.com",
-        api_key=github_token,
+        api_key=openai_api_key,
     )
 
     # 3. Processing Pipeline: Read docs/
@@ -76,8 +76,12 @@ def main():
     docs_dir = os.path.join(base_dir, "docs")
     
     if not os.path.exists(docs_dir):
-        print(f"Error: docs/ directory not found at {docs_dir}", file=sys.stderr)
-        return
+        # Fallback if executed directly within script root
+        base_dir = os.path.dirname(os.path.abspath(__file__))
+        docs_dir = os.path.join(base_dir, "docs")
+        if not os.path.exists(docs_dir):
+            print(f"Error: docs/ directory not found at {docs_dir}", file=sys.stderr)
+            return
         
     chunk_collection = []
     
@@ -197,4 +201,4 @@ if __name__ == "__main__":
         print("Reset flag provided. Wiping and rebuilding vector database...")
         main()
     else:
-        print("Skipping ingestion to save costs. Run with 'python scripts/chunk_docs.py --reset' to rebuild the database.")
+        print("Skipping ingestion to save costs. Run with 'python chunk_doc.py --reset' to rebuild the database.")

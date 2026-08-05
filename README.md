@@ -119,3 +119,11 @@ Technical Challenges & Resolutions
 * **Webhook Delivery Resilience:** To ensure network failures do not result in dropped financial actions, a custom retry_helper.py was implemented.
 
 * **Fix:** The execute_with_retry wrapper uses httpx to send the payload to the Node.js webhook server. It handles 5xx server errors and connection timeouts using exponential backoff (1s, 2s, 4s delays), and respects Retry-After headers for 429 Rate Limited responses.
+
+* **Bulk Processing, Cost Tracking, & Native Bypasses:** Built a custom parser in api.py that intercepts .json uploads. Instead of wasting LLM tokens to parse perfectly structured data, the system uses Python's native json library to map and ingest the data instantly.
+
+* **Line Item Summarization for Flat UIs:** Addressed a limitation where the frontend grid could only display a single line item. The backend now summarizes and combines multiple line descriptions and totals during the preview_bulk phase so mathematical accuracy is preserved in the UI.
+
+* **Cumulative Token Tracking:** Integrated pricing.py into the multi-iteration agent loop to cumulatively sum prompt_tokens and completion_tokens across all tool calls, printing a transparent financial cost at the end of every agent execution.
+
+* **Foreign Key Constraints Fixed:** Refactored bulk array ingestion to correctly insert records into the PostgreSQL invoices table and retrieve the generated serial ID before attempting to map the AI payload into the pending_actions table, eliminating ID: 0 foreign key violations.

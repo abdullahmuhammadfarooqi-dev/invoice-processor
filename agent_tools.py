@@ -75,18 +75,17 @@ def search_policy(query: str) -> str:
     performs a pgvector cosine similarity search against the chunks table,
     and returns a formatted string of the top 3 closest policy matches.
     """
-    github_token = os.environ.get("GITHUB_TOKEN")
-    if not github_token:
-        raise ValueError("GITHUB_TOKEN environment variable is not set")
+    openai_api_key = os.environ.get("OPENAI_API_KEY")
+    if not openai_api_key:
+        raise ValueError("OPENAI_API_KEY environment variable is not set")
 
     database_url = os.environ.get("DATABASE_URL")
     if not database_url:
         raise ValueError("DATABASE_URL environment variable is not set")
 
-    # Initialize OpenAI client pointing to GitHub Models API (matching project standard)
+    # Initialize OpenAI client 
     client = OpenAI(
-        base_url="https://models.inference.ai.azure.com",
-        api_key=github_token
+        api_key=openai_api_key
     )
 
     # 1. Generate embedding
