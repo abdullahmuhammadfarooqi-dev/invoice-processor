@@ -1,6 +1,8 @@
 import os
 import psycopg2
 import requests
+import uuid
+import json
 from pydantic import BaseModel, Field
 from openai import OpenAI
 
@@ -153,26 +155,44 @@ search_policy_tool = {
 
 def send_notification(invoice_id: int, recommendation: str, reasoning: str) -> str:
     """
-    Sends a POST request with the invoice recommendation and reasoning to WEBHOOK_SITE_URL.
+    Saves a compliance recommendation to the database for human approval.
+    Does NOT send a notification directly.
     """
-    webhook_url = os.environ.get("WEBHOOK_SITE_URL")
-    if not webhook_url:
-        raise ValueError("WEBHOOK_SITE_URL environment variable is not set")
+    database_url = os.environ.get("DATABASE_URL")
+    if not database_url:
+        return "Error: DATABASE_URL environment variable is not set"
 
     payload = {
-        "invoice_id": invoice_id,
-        "recommendation": recommendation,
-        "reasoning": reasoning
+        "agent_decision": f"Recommendation: {recommendation}\nReasoning: {reasoning}"
     }
 
+    conn = psycopg2.connect(database_url)
     try:
-        response = requests.post(webhook_url, json=payload, timeout=10)
-        if 200 <= response.status_code < 300:
-            return f"Notification sent successfully (Status Code: {response.status_code})"
-        else:
-            return f"Failed to send notification (Status Code: {response.status_code}, Body: {response.text})"
+        with conn.cursor() as cur:
+            # Generate the unique send_id here, once per row, before it ever enters a retry loop
+            send_id = str(uuid.uuid4())
+            cur.execute(
+                """
+                INSERT INTO pending_actions 
+                (invoice_id, action_type, payload, status, idempotency_key, send_id) 
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (
+                    invoice_id,
+                    'payment_recommendation',
+                    json.dumps(payload),
+                    'pending',
+                    uuid.uuid4().hex, # Internal idempotency key for row creation
+                    send_id
+                )
+            )
+        conn.commit()
+        return "queued for human approval"
     except Exception as e:
-        return f"Error sending notification: {str(e)}"
+        conn.rollback()
+        return f"Error queuing notification: {str(e)}"
+    finally:
+        conn.close()
 
 
 class SendNotificationInput(BaseModel):
